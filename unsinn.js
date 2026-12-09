@@ -1,0 +1,9 @@
+// Neuen Unsinn hinzufügen: Ordner unter unsinn/ anlegen und hier eintragen.
+const UNSINN = [
+  {
+    titel: "Konfetti-Knopf",
+    beschreibung: "Ein Knopf. Er macht Konfetti. Mehr nicht.",
+    emoji: "🎉",
+    pfad: "unsinn/konfetti/",
+  },
+];

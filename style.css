@@ -1,0 +1,30 @@
+:root {
+  --bg: #fdf6ec; --text: #2b2b2b; --akzent: #ff6b6b; --karte: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1d1b22; --text: #eee; --akzent: #ff8a8a; --karte: #2a2731; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; max-width: 52rem; padding: 2rem 1.25rem;
+  font-family: system-ui, sans-serif; line-height: 1.6;
+  background: var(--bg); color: var(--text);
+}
+h1 { font-size: 2.5rem; margin: 0; }
+h2 { border-bottom: 3px solid var(--akzent); display: inline-block; }
+.sub { opacity: .75; margin-top: .25rem; }
+a { color: var(--akzent); }
+.karten {
+  list-style: none; padding: 0; display: grid; gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+.karten a {
+  display: flex; flex-direction: column; gap: .25rem; height: 100%;
+  padding: 1rem; border-radius: 12px; background: var(--karte);
+  color: var(--text); text-decoration: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .08); transition: transform .15s;
+}
+.karten a:hover { transform: translateY(-3px) rotate(-1deg); }
+.emoji { font-size: 2rem; }
+small { opacity: .7; }
+footer { margin-top: 3rem; opacity: .6; font-size: .9rem; }
