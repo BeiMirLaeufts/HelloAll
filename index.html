@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello All</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Hello All 👋</h1>
+    <p class="sub">Meine kleine Ecke im Internet – mit gelegentlichem Unsinn.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Über mich</h2>
+      <p>Hier steht bald etwas über mich. Bis dahin: Willkommen!</p>
+    </section>
+
+    <section>
+      <h2>Unsinn-Sammlung</h2>
+      <p>Kleine Experimente, Spielereien und Dinge ohne tieferen Sinn.</p>
+      <ul id="unsinn-liste" class="karten"></ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Gebaut mit HTML, CSS und etwas JavaScript · <span id="jahr"></span></p>
+  </footer>
+
+  <script src="unsinn.js"></script>
+  <script>
+    document.getElementById("jahr").textContent = new Date().getFullYear();
+    const liste = document.getElementById("unsinn-liste");
+    for (const u of UNSINN) {
+      const li = document.createElement("li");
+      li.innerHTML = `<a href="${u.pfad}"><span class="emoji">${u.emoji}</span>
+        <strong>${u.titel}</strong><small>${u.beschreibung}</small></a>`;
+      liste.appendChild(li);
+    }
+  </script>
+</body>
+</html>
