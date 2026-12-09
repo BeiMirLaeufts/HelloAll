@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Konfetti-Knopf</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    body { text-align: center; }
+    button {
+      font-size: 1.5rem; padding: 1rem 2rem; border: none; border-radius: 999px;
+      background: var(--akzent); color: #fff; cursor: pointer; margin-top: 2rem;
+    }
+    button:active { transform: scale(.95); }
+    canvas { position: fixed; inset: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <p><a href="../../">← zurück</a></p>
+  <h1>Konfetti-Knopf</h1>
+  <p>Klicks bisher: <strong id="zaehler">0</strong></p>
+  <button id="knopf">Nicht drücken</button>
+  <canvas id="c"></canvas>
+  <script>
+    const c = document.getElementById("c"), ctx = c.getContext("2d");
+    let teile = [], klicks = 0;
+    const groesse = () => { c.width = innerWidth; c.height = innerHeight; };
+    groesse(); addEventListener("resize", groesse);
+    document.getElementById("knopf").onclick = (e) => {
+      document.getElementById("zaehler").textContent = ++klicks;
+      for (let i = 0; i < 120; i++) teile.push({
+        x: e.clientX, y: e.clientY,
+        vx: (Math.random() - .5) * 14, vy: Math.random() * -14 - 4,
+        f: `hsl(${Math.random() * 360} 90% 60%)`, r: Math.random() * 6,
+      });
+    };
+    (function los() {
+      ctx.clearRect(0, 0, c.width, c.height);
+      teile = teile.filter(t => t.y < c.height + 20);
+      for (const t of teile) {
+        t.vy += .4; t.x += t.vx; t.y += t.vy; t.r += .1;
+        ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.r);
+        ctx.fillStyle = t.f; ctx.fillRect(-4, -2, 8, 4); ctx.restore();
+      }
+      requestAnimationFrame(los);
+    })();
+  </script>
+</body>
+</html>
