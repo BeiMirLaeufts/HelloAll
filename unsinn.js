@@ -6,4 +6,10 @@ const UNSINN = [
     emoji: "🎉",
     pfad: "unsinn/konfetti/",
   },
+  {
+    titel: "Pixi",
+    beschreibung: "Eine kleine KI-Streamerin, die herumhüpft und mit dir chattet.",
+    emoji: "🎀",
+    pfad: "unsinn/pixi/",
+  },
 ];

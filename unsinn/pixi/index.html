@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixi – die kleine KI-Streamerin</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    body { max-width: 60rem; }
+    .buehne {
+      position: relative; height: 340px; border-radius: 16px; overflow: hidden;
+      background: linear-gradient(#8ec5ff, #e0c3fc); box-shadow: 0 4px 16px rgb(0 0 0 / .15);
+    }
+    .boden { position: absolute; bottom: 0; left: 0; right: 0; height: 40px; background: #6bcb77; }
+    #figur { position: absolute; bottom: 40px; width: 110px; cursor: pointer; user-select: none; }
+    #blase {
+      position: absolute; max-width: 260px; padding: .6rem .9rem; border-radius: 14px;
+      background: #fff; color: #222; font-size: .95rem; box-shadow: 0 2px 8px rgb(0 0 0 / .2);
+      opacity: 0; transition: opacity .2s; pointer-events: none;
+    }
+    .live { position: absolute; top: 10px; left: 10px; background: #e53935; color: #fff;
+      padding: 2px 8px; border-radius: 4px; font-weight: bold; font-size: .8rem; }
+    .layout { display: grid; grid-template-columns: 1fr 18rem; gap: 1rem; margin-top: 1rem; }
+    @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } }
+    .chat { background: var(--karte); border-radius: 12px; padding: .75rem; display: flex; flex-direction: column; height: 340px; }
+    #verlauf { flex: 1; overflow-y: auto; font-size: .9rem; }
+    #verlauf p { margin: .25rem 0; }
+    .name-du { color: #4a90e2; font-weight: bold; }
+    .name-pixi { color: var(--akzent); font-weight: bold; }
+    form { display: flex; gap: .5rem; margin-top: .5rem; }
+    input { flex: 1; min-width: 0; padding: .5rem; border-radius: 8px; border: 1px solid #ccc; }
+    button { padding: .5rem .9rem; border: none; border-radius: 8px; background: var(--akzent); color: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <p><a href="../../">← zurück</a></p>
+  <h1>Pixi 🎀</h1>
+  <p class="sub">Eine kleine (ziemlich dumme) KI-Streamerin. Schreib ihr was oder klick sie an.</p>
+
+  <div class="layout">
+    <div class="buehne" id="buehne">
+      <span class="live">● LIVE</span>
+      <div id="blase"></div>
+      <svg id="figur" viewBox="0 0 100 140">
+        <g id="koerper">
+          <!-- Haare hinten -->
+          <path d="M18 50 Q10 110 30 120 L70 120 Q90 110 82 50 Z" fill="#7b5cff"/>
+          <!-- Körper -->
+          <rect x="32" y="88" width="36" height="40" rx="10" fill="#ffb347"/>
+          <rect x="36" y="126" width="10" height="12" rx="4" fill="#444"/>
+          <rect x="54" y="126" width="10" height="12" rx="4" fill="#444"/>
+          <!-- Kopf -->
+          <circle cx="50" cy="55" r="32" fill="#ffe0c7"/>
+          <!-- Pony -->
+          <path d="M18 50 Q25 18 50 20 Q78 18 82 50 Q70 34 58 40 Q50 30 40 40 Q30 34 18 50 Z" fill="#7b5cff"/>
+          <!-- Schleife -->
+          <path d="M66 22 L80 14 L78 30 Z M66 22 L60 8 L74 12 Z" fill="#ff6b9d"/>
+          <!-- Augen -->
+          <g id="augen">
+            <ellipse cx="38" cy="58" rx="5" ry="7" fill="#2b2b55"/>
+            <ellipse cx="62" cy="58" rx="5" ry="7" fill="#2b2b55"/>
+            <circle cx="40" cy="55" r="2" fill="#fff"/>
+            <circle cx="64" cy="55" r="2" fill="#fff"/>
+          </g>
+          <!-- Wangen -->
+          <ellipse cx="30" cy="68" rx="5" ry="3" fill="#ff9fb0" opacity=".7"/>
+          <ellipse cx="70" cy="68" rx="5" ry="3" fill="#ff9fb0" opacity=".7"/>
+          <!-- Mund -->
+          <ellipse id="mund" cx="50" cy="74" rx="5" ry="2" fill="#c0392b"/>
+        </g>
+      </svg>
+      <div class="boden"></div>
+    </div>
+
+    <div class="chat">
+      <div id="verlauf"></div>
+      <form id="formular">
+        <input id="eingabe" placeholder="Sag etwas zu Pixi…" autocomplete="off">
+        <button>Senden</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const buehne = document.getElementById("buehne");
+    const figur = document.getElementById("figur");
+    const koerper = document.getElementById("koerper");
+    const blase = document.getElementById("blase");
+    const mund = document.getElementById("mund");
+    const augen = document.getElementById("augen");
+    const verlauf = document.getElementById("verlauf");
+
+    // --- Bewegung: hin und her laufen, ab und zu springen ---
+    let x = 100, vx = 1.6, y = 0, vy = 0, redetBis = 0;
+    function schritt() {
+      const breite = buehne.clientWidth - figur.clientWidth;
+      x += vx;
+      if (x < 0 || x > breite) { vx = -vx; x = Math.max(0, Math.min(x, breite)); }
+      if (y === 0 && Math.random() < 0.012) vy = 9 + Math.random() * 5; // Sprung!
+      vy -= 0.5; y = Math.max(0, y + vy); if (y === 0) vy = 0;
+      const wackeln = y === 0 ? Math.sin(Date.now() / 90) * 3 : 0;
+      figur.style.left = x + "px";
+      figur.style.transform = `translateY(${-y + Math.abs(wackeln)}px) scaleX(${vx < 0 ? -1 : 1})`;
+      // Mund bewegen, wenn sie redet
+      mund.setAttribute("ry", Date.now() < redetBis ? 2 + Math.abs(Math.sin(Date.now() / 70)) * 5 : 2);
+      // Sprechblase folgt ihr
+      blase.style.left = Math.min(x + 60, buehne.clientWidth - 270) + "px";
+      blase.style.bottom = 40 + 150 + y + "px";
+      requestAnimationFrame(schritt);
+    }
+    requestAnimationFrame(schritt);
+
+    // Blinzeln
+    setInterval(() => {
+      augen.style.transform = "scaleY(.1)"; augen.style.transformOrigin = "50px 58px";
+      setTimeout(() => augen.style.transform = "", 140);
+    }, 3200);
+
+    // --- "KI" (in Wahrheit: Zufall und ein paar Regeln) ---
+    const zufall = a => a[Math.floor(Math.random() * a.length)];
+    const regeln = [
+      [/hallo|hi|hey|servus|moin/, ["Hallo Chat! 👋", "Oh, ein Mensch! Hallo!", "Moin! Ich wurde gerade erst gestartet."]],
+      [/wie geht/, ["Mir geht's super, ich bestehe aus 300 Zeilen HTML!", "Gut! Mein Akku ist bei 100 %. Glaube ich."]],
+      [/name|wer bist/, ["Ich bin Pixi, die beste KI dieser Webseite. Die einzige, aber trotzdem.", "Pixi! Merk dir das."]],
+      [/witz|lustig/, ["Warum können Geister so schlecht lügen? Weil man durch sie hindurchsieht. 👻", "Ich hab einen Witz über UDP, aber vielleicht kommt er nicht an."]],
+      [/spring|hüpf|jump/, ["HOPP!", "Wheee!"], () => vy = 15],
+      [/dreh|umdreh/, ["Andersrum!"], () => vx = -vx],
+      [/schnell/, ["Turbo-Modus!"], () => vx = Math.sign(vx) * 5],
+      [/langsam|stopp/, ["Okay, ich chill."], () => vx = Math.sign(vx) * 0.8],
+      [/mathe|rechne|\d+\s*[+\-*\/]\s*\d+/, null, (t) => {
+        const m = t.match(/(-?\d+(?:\.\d+)?)\s*([+\-*\/])\s*(-?\d+(?:\.\d+)?)/);
+        if (!m) return "Gib mir eine Rechnung, z. B. 7 * 6.";
+        const [a, op, b] = [parseFloat(m[1]), m[2], parseFloat(m[3])];
+        const erg = { "+": a + b, "-": a - b, "*": a * b, "/": a / b }[op];
+        return Math.random() < 0.2 ? `Das ist ${erg + 1}. Oder? Nein warte… ${erg}.` : `Easy: ${erg}!`;
+      }],
+      [/liebe|mag dich/, ["Aww, ich mag dich auch, Chat! 💖", "Das sagst du doch zu jeder KI."]],
+      [/tschüss|bye|ciao/, ["Tschüss! Vergiss nicht zu folgen! 😤", "Bye bye!"]],
+    ];
+    const sonst = [
+      "Interessant. Ich habe keine Ahnung, was das bedeutet.",
+      "Hmm, darüber muss ich nachdenken… *denkt* … nein.",
+      "Chat, habt ihr das gehört? 😂",
+      "Ich bin eine sehr fortgeschrittene KI. Glaub mir einfach.",
+      "Erzähl mir mehr!",
+      "Fehler 418: Ich bin eine Teekanne.",
+    ];
+    const selbstgespraech = [
+      "Ist das hier eigentlich live?", "Ich glaube, der Boden ist Lava.",
+      "Wer hat mich programmiert? Respekt.", "Chat ist heute so still…", "*summt*",
+    ];
+
+    function sagen(text) {
+      blase.textContent = text; blase.style.opacity = 1;
+      redetBis = Date.now() + Math.min(4000, 60 * text.length);
+      clearTimeout(sagen.t); sagen.t = setTimeout(() => blase.style.opacity = 0, 2500 + 50 * text.length);
+      schreib("Pixi", text, "name-pixi");
+    }
+    function schreib(wer, text, klasse) {
+      const p = document.createElement("p");
+      p.innerHTML = `<span class="${klasse}"></span> `;
+      p.firstChild.textContent = wer + ":"; p.append(text);
+      verlauf.appendChild(p); verlauf.scrollTop = verlauf.scrollHeight;
+    }
+    function antwort(text) {
+      const t = text.toLowerCase();
+      for (const [muster, saetze, aktion] of regeln) {
+        if (muster.test(t)) {
+          const r = aktion && aktion(t);
+          return typeof r === "string" ? r : zufall(saetze);
+        }
+      }
+      return zufall(sonst);
+    }
+
+    document.getElementById("formular").onsubmit = (e) => {
+      e.preventDefault();
+      const eingabe = document.getElementById("eingabe");
+      const text = eingabe.value.trim(); if (!text) return;
+      schreib("Du", text, "name-du"); eingabe.value = "";
+      setTimeout(() => sagen(antwort(text)), 400 + Math.random() * 600);
+    };
+    figur.onclick = () => { vy = 12; sagen(zufall(["Hey! Nicht anstupsen!", "Hihi, das kitzelt!", "Autsch!"])); };
+    setInterval(() => { if (Date.now() > redetBis + 6000 && Math.random() < 0.4) sagen(zufall(selbstgespraech)); }, 5000);
+    setTimeout(() => sagen("Hallo Chat! Ich bin Pixi! 🎀"), 600);
+  </script>
+</body>
+</html>
