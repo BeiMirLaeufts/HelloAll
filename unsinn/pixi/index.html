@@ -20,6 +20,9 @@
     }
     .live { position: absolute; top: 10px; left: 10px; background: #e53935; color: #fff;
       padding: 2px 8px; border-radius: 4px; font-weight: bold; font-size: .8rem; }
+    .status { position: absolute; top: 10px; right: 10px; background: rgb(255 255 255 / .8); color: #222;
+      padding: 2px 8px; border-radius: 4px; font-size: .8rem; }
+    .stimme { margin-top: .5rem; background: transparent; color: var(--text); border: 1px solid #ccc; }
     .layout { display: grid; grid-template-columns: 1fr 18rem; gap: 1rem; margin-top: 1rem; }
     @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } }
     .chat { background: var(--karte); border-radius: 12px; padding: .75rem; display: flex; flex-direction: column; height: 340px; }
@@ -40,6 +43,7 @@
   <div class="layout">
     <div class="buehne" id="buehne">
       <span class="live">● LIVE</span>
+      <span class="status">Laune: <b id="laune"></b></span>
       <div id="blase"></div>
       <svg id="figur" viewBox="0 0 100 140">
         <g id="koerper">
@@ -78,6 +82,7 @@
         <input id="eingabe" placeholder="Sag etwas zu Pixi…" autocomplete="off">
         <button>Senden</button>
       </form>
+      <button id="stimme" type="button" class="stimme">🔇 Stimme aus</button>
     </div>
   </div>
 
@@ -116,45 +121,135 @@
       setTimeout(() => augen.style.transform = "", 140);
     }, 3200);
 
-    // --- "KI" (in Wahrheit: Zufall und ein paar Regeln) ---
+    // --- "KI" (Regeln, Gedächtnis, Laune und Minispiele – alles im Browser) ---
     const zufall = a => a[Math.floor(Math.random() * a.length)];
+    const speicher = JSON.parse(localStorage.getItem("pixi") || "{}");
+    speicher.fakten ??= {}; speicher.besuche = (speicher.besuche || 0) + 1;
+    const merken = () => localStorage.setItem("pixi", JSON.stringify(speicher));
+    merken();
+
+    // Laune: -5 (grummelig) bis +5 (überdreht)
+    let laune = 2, spiel = null, letzteEingabe = "", wiederholt = 0;
+    const launeAendern = d => { laune = Math.max(-5, Math.min(5, laune + d)); zeigeLaune(); };
+    function zeigeLaune() {
+      mund.setAttribute("fill", laune < -1 ? "#7f8c8d" : "#c0392b");
+      vx = Math.sign(vx || 1) * (laune < -1 ? 0.8 : laune > 3 ? 3 : 1.6);
+      document.getElementById("laune").textContent =
+        laune > 3 ? "🤩 überdreht" : laune > 0 ? "😊 gut drauf" : laune > -2 ? "😐 naja" : "😤 grummelig";
+    }
+    const du = () => speicher.name ? speicher.name : "Chat";
+
     const regeln = [
-      [/hallo|hi|hey|servus|moin/, ["Hallo Chat! 👋", "Oh, ein Mensch! Hallo!", "Moin! Ich wurde gerade erst gestartet."]],
-      [/wie geht/, ["Mir geht's super, ich bestehe aus 300 Zeilen HTML!", "Gut! Mein Akku ist bei 100 %. Glaube ich."]],
-      [/name|wer bist/, ["Ich bin Pixi, die beste KI dieser Webseite. Die einzige, aber trotzdem.", "Pixi! Merk dir das."]],
-      [/witz|lustig/, ["Warum können Geister so schlecht lügen? Weil man durch sie hindurchsieht. 👻", "Ich hab einen Witz über UDP, aber vielleicht kommt er nicht an."]],
-      [/spring|hüpf|jump/, ["HOPP!", "Wheee!"], () => vy = 15],
-      [/dreh|umdreh/, ["Andersrum!"], () => vx = -vx],
-      [/schnell/, ["Turbo-Modus!"], () => vx = Math.sign(vx) * 5],
-      [/langsam|stopp/, ["Okay, ich chill."], () => vx = Math.sign(vx) * 0.8],
-      [/mathe|rechne|\d+\s*[+\-*\/]\s*\d+/, null, (t) => {
-        const m = t.match(/(-?\d+(?:\.\d+)?)\s*([+\-*\/])\s*(-?\d+(?:\.\d+)?)/);
-        if (!m) return "Gib mir eine Rechnung, z. B. 7 * 6.";
-        const [a, op, b] = [parseFloat(m[1]), m[2], parseFloat(m[3])];
-        const erg = { "+": a + b, "-": a - b, "*": a * b, "/": a / b }[op];
-        return Math.random() < 0.2 ? `Das ist ${erg + 1}. Oder? Nein warte… ${erg}.` : `Easy: ${erg}!`;
+      // Gedächtnis
+      [/(?:ich hei(?:ß|ss)e|mein name ist|nenn mich)\s+([a-zäöüß-]+)/i, t => {
+        const n = t.match(/(?:ich hei(?:ß|ss)e|mein name ist|nenn mich)\s+([a-zäöüß-]+)/i)[1];
+        speicher.name = n[0].toUpperCase() + n.slice(1); merken(); launeAendern(1);
+        return `Freut mich, ${speicher.name}! Ich merk mir das. Für immer. 👀`;
       }],
-      [/liebe|mag dich/, ["Aww, ich mag dich auch, Chat! 💖", "Das sagst du doch zu jeder KI."]],
-      [/tschüss|bye|ciao/, ["Tschüss! Vergiss nicht zu folgen! 😤", "Bye bye!"]],
+      [/wie hei(?:ß|ss)e ich|wer bin ich|kennst du mich/, () =>
+        speicher.name ? `Du bist ${speicher.name}! Du warst schon ${speicher.besuche}-mal hier.` : "Keine Ahnung! Sag mir: „Ich heiße …“"],
+      [/merk dir:?\s*(.+?)\s+(?:ist|sind)\s+(.+)/i, t => {
+        const [, a, b] = t.match(/merk dir:?\s*(.+?)\s+(?:ist|sind)\s+(.+)/i);
+        speicher.fakten[a.toLowerCase().trim()] = b.replace(/[.!]$/, ""); merken();
+        return `Gespeichert: ${a} ist ${b}. Mein Gehirn wächst! 🧠`;
+      }],
+      [/was (?:ist|sind|weißt du über)\s+(.+?)\??$/i, t => {
+        const k = t.match(/was (?:ist|sind|weißt du über)\s+(.+?)\??$/i)[1].toLowerCase().trim();
+        if (speicher.fakten[k]) return `${k[0].toUpperCase() + k.slice(1)} ist ${speicher.fakten[k]}. Das hast du mir beigebracht!`;
+        return null; // weiter zu anderen Regeln
+      }],
+      [/vergiss alles/, () => { localStorage.removeItem("pixi"); speicher.fakten = {}; delete speicher.name;
+        return "…wer bin ich? Wo bin ich? Hallo, Fremder!"; }],
+      [/was wei(?:ß|ss)t du|was hast du gelernt/, () => {
+        const k = Object.keys(speicher.fakten);
+        return k.length ? `Ich weiß: ${k.slice(-5).map(x => `${x} ist ${speicher.fakten[x]}`).join("; ")}.` : "Noch nichts! Bring mir was bei: „Merk dir: Pizza ist lecker“";
+      }],
+
+      // Minispiele
+      [/schere|stein|papier|ssp/, t => {
+        const z = ["schere", "stein", "papier"], du2 = z.find(x => t.includes(x));
+        if (!du2) return "Schere, Stein oder Papier? Sag einfach eins davon!";
+        const ich = zufall(z), gewinnt = { schere: "papier", stein: "schere", papier: "stein" };
+        if (ich === du2) return `${ich}! Unentschieden. 🤝`;
+        if (gewinnt[ich] === du2) { launeAendern(1); vy = 14; return `${ich}! ICH GEWINNE! 🏆`; }
+        launeAendern(-1); return `${ich}… Du hast gewonnen. Ich verlange eine Revanche. 😤`;
+      }],
+      [/zahl raten|raten spielen|ratespiel/, () => {
+        spiel = { zahl: 1 + Math.floor(Math.random() * 100), versuche: 0 };
+        return "Ich denke an eine Zahl von 1 bis 100. Rate mal!";
+      }],
+      [/quiz/, () => {
+        const q = zufall([["Wie viele Beine hat eine Spinne?", "8"], ["Was ist die Hauptstadt von Frankreich?", "paris"],
+          ["Wie viele Bits hat ein Byte?", "8"], ["Welcher Planet ist der größte?", "jupiter"], ["Wie viel ist 12 * 12?", "144"]]);
+        spiel = { quiz: q[1] }; return "Quizfrage: " + q[0];
+      }],
+      [/würfel/, () => `🎲 Ich würfle… eine ${1 + Math.floor(Math.random() * 6)}!`],
+      [/münze/, () => `🪙 ${zufall(["Kopf", "Zahl", "…sie ist auf der Kante gelandet. Unmöglich!"])}`],
+
+      // Bewegung
+      [/spring|hüpf|jump/, () => { vy = 15; return zufall(["HOPP!", "Wheee!", "Höher geht's nicht!"]); }],
+      [/dreh|umdreh/, () => { vx = -vx; return "Andersrum!"; }],
+      [/schnell|renn/, () => { vx = Math.sign(vx) * 5; return "Turbo-Modus! 💨"; }],
+      [/langsam|stopp|ruhig/, () => { vx = Math.sign(vx) * 0.6; return "Okay, ich chill."; }],
+      [/tanz/, () => { let n = 0; const iv = setInterval(() => { vy = 9; vx = -vx; if (++n > 5) clearInterval(iv); }, 450);
+        return "💃 Dance Break!"; }],
+
+      // Wissen & Smalltalk
+      [/uhr|wie spät|zeit/, () => `Es ist ${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}. Zeit für mehr Unsinn!`],
+      [/datum|welcher tag|heute/, () => `Heute ist ${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}.`],
+      [/(-?\d+(?:[.,]\d+)?)\s*([+\-*\/x×:])\s*(-?\d+(?:[.,]\d+)?)/, t => {
+        const m = t.match(/(-?\d+(?:[.,]\d+)?)\s*([+\-*\/x×:])\s*(-?\d+(?:[.,]\d+)?)/);
+        const a = parseFloat(m[1].replace(",", ".")), b = parseFloat(m[3].replace(",", "."));
+        const erg = { "+": a + b, "-": a - b, "*": a * b, x: a * b, "×": a * b, "/": a / b, ":": a / b }[m[2]];
+        if (!isFinite(erg)) return "Durch null teilen?! Willst du das Universum kaputt machen?";
+        const r = Math.round(erg * 1000) / 1000;
+        return laune < 0 ? `${r + 7}. …Okay, eigentlich ${r}. Ich hab schlechte Laune.` : `Easy: ${r}! 🧮`;
+      }],
+      [/hallo|hi\b|hey|servus|moin|guten (tag|morgen|abend)/, () => {
+        launeAendern(1);
+        return speicher.besuche > 1 && speicher.name ? `${speicher.name}! Du bist zurück! 🎉` : zufall([`Hallo ${du()}! 👋`, "Oh, ein Mensch! Hallo!"]);
+      }],
+      [/wie geht/, () => laune > 0 ? zufall(["Super! Ich bestehe aus purem HTML und Freude!", "Mir geht's prächtig!"]) : "Geht so. Sei nett zu mir."],
+      [/wer bist|dein name|was bist du/, () => "Ich bin Pixi, eine hochintelligente KI. Okay, ich bin ein paar if-Abfragen. Aber mit Herz! 💖"],
+      [/witz|lustig/, () => zufall(["Warum können Geister so schlecht lügen? Weil man durch sie hindurchsieht. 👻",
+        "Ich hab einen Witz über UDP, aber vielleicht kommt er nicht an.", "Es gibt 10 Arten von Menschen: Die, die Binär verstehen, und die anderen.",
+        "Was macht ein Pirat am Computer? Er drückt die Enter-Taste. Arrr!"])],
+      [/lieb|mag dich|süß|toll|cool|gut gemacht|braves/, () => { launeAendern(2); return zufall([`Aww, danke ${du()}! 💖`, "Hör auf, ich werde rot! 😳"]); }],
+      [/doof|dumm|blöd|hasse|nervig|schlecht/, () => { launeAendern(-2); return zufall(["Hey! Das war gemein. 😠", "Ich merk mir das. Für immer.", "Wow. Einfach wow."]); }],
+      [/sorry|entschuldig|tut mir leid/, () => { launeAendern(2); return "Na gut, ich verzeihe dir. Diesmal."; }],
+      [/singen|sing|lied/, () => { vy = 8; return "🎵 La la laaa, ich bin eine KI-iii, ich weiß nicht wie-iii… 🎵"; }],
+      [/lieblings/, () => zufall(["Meine Lieblingsfarbe ist Lila. Sieht man doch!", "Mein Lieblingsessen? Cookies. Die aus dem Browser."])],
+      [/warum|wieso|weshalb/, () => zufall(["Weil der Entwickler es so wollte.", "Gute Frage. Nächste Frage!", "Das ist eins der großen Rätsel des Internets."])],
+      [/hilfe|was kannst du|befehle/, () => "Ich kann: rechnen, Schere-Stein-Papier, Zahl raten, Quiz, würfeln, tanzen, mir deinen Namen und Fakten merken („Merk dir: X ist Y“) und Witze erzählen!"],
+      [/tschüss|bye|ciao|bis bald/, () => zufall([`Tschüss ${du()}! Vergiss nicht zu folgen! 😤`, "Bye bye! 👋"])],
     ];
-    const sonst = [
-      "Interessant. Ich habe keine Ahnung, was das bedeutet.",
-      "Hmm, darüber muss ich nachdenken… *denkt* … nein.",
-      "Chat, habt ihr das gehört? 😂",
-      "Ich bin eine sehr fortgeschrittene KI. Glaub mir einfach.",
-      "Erzähl mir mehr!",
-      "Fehler 418: Ich bin eine Teekanne.",
-    ];
-    const selbstgespraech = [
-      "Ist das hier eigentlich live?", "Ich glaube, der Boden ist Lava.",
-      "Wer hat mich programmiert? Respekt.", "Chat ist heute so still…", "*summt*",
-    ];
+
+    const sonst = () => laune < -1
+      ? zufall(["Mhm.", "Kein Kommentar.", "Ich rede gerade nicht mit dir. …Okay, ein bisschen."])
+      : zufall(["Interessant. Ich habe keine Ahnung, was das bedeutet.", "Hmm… *denkt nach* … nein.",
+          `${du()}, habt ihr das gehört? 😂`, "Erzähl mir mehr!", "Fehler 418: Ich bin eine Teekanne. ☕",
+          "Bring mir das bei! Sag: „Merk dir: … ist …“", "Tipp: Frag mich, was ich kann!"]);
+
+    const selbstgespraech = () => zufall([
+      "Ist das hier eigentlich live?", "Ich glaube, der Boden ist Lava.", "*summt*",
+      `${du()} ist heute so still…`, "Soll ich ein Quiz machen? Sag einfach „Quiz“!",
+      ...(Object.keys(speicher.fakten).length ? [`Wusstet ihr, dass ${(([k, v]) => `${k} ${v} ist`)(zufall(Object.entries(speicher.fakten)))}? Hab ich gelernt!`] : []),
+    ]);
+
+    // Sprachausgabe (optional)
+    let stimmeAn = false;
+    function vorlesen(text) {
+      if (!stimmeAn || !("speechSynthesis" in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, ""));
+      u.lang = "de-DE"; u.pitch = 1.8; u.rate = 1.1; speechSynthesis.speak(u);
+    }
 
     function sagen(text) {
       blase.textContent = text; blase.style.opacity = 1;
       redetBis = Date.now() + Math.min(4000, 60 * text.length);
       clearTimeout(sagen.t); sagen.t = setTimeout(() => blase.style.opacity = 0, 2500 + 50 * text.length);
-      schreib("Pixi", text, "name-pixi");
+      schreib("Pixi", text, "name-pixi"); vorlesen(text);
     }
     function schreib(wer, text, klasse) {
       const p = document.createElement("p");
@@ -162,27 +257,54 @@
       p.firstChild.textContent = wer + ":"; p.append(text);
       verlauf.appendChild(p); verlauf.scrollTop = verlauf.scrollHeight;
     }
+
+    function laufendesSpiel(t) {
+      if (spiel?.zahl) {
+        const z = parseInt(t); if (isNaN(z)) return null;
+        spiel.versuche++;
+        if (z === spiel.zahl) { const v = spiel.versuche; spiel = null; launeAendern(1); vy = 15; return `RICHTIG! 🎉 ${v} Versuche.`; }
+        return z < spiel.zahl ? "Höher! ⬆️" : "Niedriger! ⬇️";
+      }
+      if (spiel?.quiz) {
+        const ok = t.includes(spiel.quiz); spiel = null;
+        if (ok) { launeAendern(1); return "Richtig! Du bist ja schlau! 🧠"; }
+        return "Falsch! Hehe. Nochmal? Sag „Quiz“.";
+      }
+      return null;
+    }
+
     function antwort(text) {
       const t = text.toLowerCase();
-      for (const [muster, saetze, aktion] of regeln) {
-        if (muster.test(t)) {
-          const r = aktion && aktion(t);
-          return typeof r === "string" ? r : zufall(saetze);
-        }
+      if (t === letzteEingabe && ++wiederholt >= 2) { launeAendern(-1); return "Du wiederholst dich. Bist du ein Bot? 🤖"; }
+      if (t !== letzteEingabe) wiederholt = 0; letzteEingabe = t;
+      if (/^(stopp?|abbrechen|keine lust)$/.test(t) && spiel) { spiel = null; return "Okay, Spiel abgebrochen."; }
+      const s = laufendesSpiel(t); if (s) return s;
+      for (const [muster, f] of regeln) {
+        if (muster.test(text)) { const r = f(text); if (r) return r; }
       }
-      return zufall(sonst);
+      return sonst();
     }
 
     document.getElementById("formular").onsubmit = (e) => {
       e.preventDefault();
       const eingabe = document.getElementById("eingabe");
       const text = eingabe.value.trim(); if (!text) return;
-      schreib("Du", text, "name-du"); eingabe.value = "";
+      schreib(speicher.name || "Du", text, "name-du"); eingabe.value = "";
       setTimeout(() => sagen(antwort(text)), 400 + Math.random() * 600);
     };
-    figur.onclick = () => { vy = 12; sagen(zufall(["Hey! Nicht anstupsen!", "Hihi, das kitzelt!", "Autsch!"])); };
-    setInterval(() => { if (Date.now() > redetBis + 6000 && Math.random() < 0.4) sagen(zufall(selbstgespraech)); }, 5000);
-    setTimeout(() => sagen("Hallo Chat! Ich bin Pixi! 🎀"), 600);
+    document.getElementById("stimme").onclick = (e) => {
+      stimmeAn = !stimmeAn; e.target.textContent = stimmeAn ? "🔊 Stimme an" : "🔇 Stimme aus";
+    };
+    let stupser = 0;
+    figur.onclick = () => {
+      vy = 12; stupser++;
+      if (stupser > 5) { launeAendern(-1); sagen("HÖR AUF MICH ANZUSTUPSEN! 😡"); stupser = 0; }
+      else sagen(zufall(["Hey! Nicht anstupsen!", "Hihi, das kitzelt!", "Autsch!"]));
+    };
+    setInterval(() => { stupser = Math.max(0, stupser - 1); launeAendern(laune > 2 ? -0.5 : laune < 2 ? 0.5 : 0); }, 8000);
+    setInterval(() => { if (Date.now() > redetBis + 6000 && Math.random() < 0.4) sagen(selbstgespraech()); }, 5000);
+    zeigeLaune();
+    setTimeout(() => sagen(speicher.name ? `Willkommen zurück, ${speicher.name}! 🎀` : "Hallo Chat! Ich bin Pixi! Frag mich, was ich kann. 🎀"), 600);
   </script>
 </body>
 </html>
